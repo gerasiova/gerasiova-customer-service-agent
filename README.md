@@ -1,0 +1,151 @@
+# Customer-Service Data-Analyst Agent
+
+A LangGraph-powered agent that answers structured and unstructured questions about the
+[Bitext Customer Support](https://huggingface.co/datasets/bitext/Bitext-customer-support-llm-chatbot-training-dataset)
+dataset (26 872 rows, 11 categories, 27 intents).
+
+---
+
+## 1. Setup
+
+```bash
+git clone <repo>
+cd assignment1.3
+python3 -m venv .venv
+.venv/bin/pip install -e ".[dev]"
+cp .env.example .env
+# Open .env and set NEBIUS_API_KEY=<your key>
+```
+
+The `.env.example` also exposes `NEBIUS_BASE_URL` (defaults to `https://api.studio.nebius.com/v1/`).
+
+---
+
+## 2. Running the CLI
+
+```bash
+.venv/bin/python main.py --session my_session
+```
+
+`--session` identifies the conversation thread. Re-using the same ID resumes the session
+from the last message (persistent SQLite checkpoint).
+
+### Sample queries
+
+| Type | Example |
+|------|---------|
+| Structured | `How many rows have intent "cancel_order"?` |
+| Unstructured | `Summarize how agents typically handle refund requests.` |
+| Out-of-scope | `What is the capital of France?` |
+
+---
+
+## 3. MCP Server
+
+The same dataset tools are available as an
+[MCP](https://spec.modelcontextprotocol.io/) server over stdio.
+
+**Start the server:**
+
+```bash
+.venv/bin/python mcp_server.py
+```
+
+**Python client example — list available tools, then call `list_categories`:**
+
+```python
+import asyncio
+from fastmcp import Client
+
+async def main():
+    async with Client("python mcp_server.py") as c:
+        tools = await c.list_tools()
+        print([t.name for t in tools])
+        result = await c.call_tool("list_categories", {})
+        print(result)
+
+asyncio.run(main())
+```
+
+---
+
+## 4. Architecture
+
+```
+user input
+    │
+    ▼
+ router ──────────────────────────────────────────┐
+    │                                              │
+    ├─ "in_scope"  ──► agent ◄──► tools           │
+    │                   │                          │
+    │                   └─ fallback (iter cap)     │
+    ├─ "out_of_scope" ──► decline                  │
+    └─ "recommend"   ──► recommend ───────────────►└── END
+```
+
+### Tools (8 total)
+
+| Tool | Description |
+|------|-------------|
+| `list_categories` | Return the sorted list of unique top-level categories (e.g. REFUND, ACCOUNT). |
+| `list_intents` | Return the sorted list of unique intents, optionally filtered to one category. |
+| `count_rows` | Count rows matching optional category/intent filters; no filters returns total. |
+| `get_examples` | Sample up to N example rows (instruction + response + labels) with optional filters. |
+| `get_distribution` | Return a `{value: count}` mapping for a given column (e.g. distribution by intent). |
+| `dataset_info` | Return high-level metadata: total rows, columns, number of categories/intents. |
+| `search_instructions` | Case-insensitive substring search over instruction text; returns matching rows. |
+| `summarize_subset` | LLM-generated natural-language summary of a sampled subset (instructions, responses, or both). |
+
+### Model choices
+
+| Role | Model | Rationale |
+|------|-------|-----------|
+| Router + profile updater | `meta-llama/Llama-3.1-8B-Instruct` | Fast and cheap; intent classification and short-text extraction fit well within 8B capabilities. |
+| Agent + summarizer | `Qwen/Qwen3-30B-A3B-Instruct-2507` | Strong tool-use and summarization quality; Mixture-of-Experts architecture delivers good performance at reasonable cost. |
+
+---
+
+## 5. Memory
+
+### Conversation memory
+
+`SqliteSaver` checkpoints are stored at `sessions/checkpoints.sqlite`, keyed by the
+`--session` argument. The graph state (full message history) survives process restarts.
+
+### User profile
+
+A lightweight JSON file at `sessions/<session>.profile.json` accumulates distilled facts
+and topics from each turn. An LLM node (`meta-llama/Llama-3.1-8B-Instruct`) updates it
+after every user message so the agent has context about the user's focus areas.
+
+---
+
+## 6. Testing
+
+```bash
+# Offline tests only (no API key required)
+.venv/bin/pytest
+
+# Include live API tests (requires NEBIUS_API_KEY in .env)
+.venv/bin/pytest -m live
+```
+
+---
+
+## 7. Bonus — Streamlit UI
+
+```bash
+.venv/bin/pip install -e ".[ui]"
+.venv/bin/streamlit run app.py
+```
+
+- Session ID selector in the sidebar — switch or create sessions without restarting.
+- Each agent turn shows the full reasoning trace (tool calls and tool results) inside an
+  expandable section below the final answer.
+
+---
+
+## 8. Authors
+
+[Student 1 Name] [Student 2 Name]
