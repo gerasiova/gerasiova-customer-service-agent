@@ -77,7 +77,7 @@ user input
     ▼
  router ──────────────────────────────────────────┐
     │                                              │
-    ├─ "in_scope"  ──► agent ◄──► tools           │
+    ├─ "structured" / "unstructured" ──► agent ◄──► tools │
     │                   │                          │
     │                   └─ fallback (iter cap)     │
     ├─ "out_of_scope" ──► decline                  │

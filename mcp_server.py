@@ -1,4 +1,10 @@
-"""FastMCP server exposing the agent's dataset tools over stdio."""
+"""FastMCP server exposing the agent's dataset tools over stdio.
+
+Note: `summarize_subset` is intentionally excluded from the MCP server.
+It makes a nested LLM call internally, which is undesirable in an MCP server
+context where the calling client (an LLM) should orchestrate LLM usage itself
+rather than triggering recursive or hidden model invocations server-side.
+"""
 
 from fastmcp import FastMCP
 

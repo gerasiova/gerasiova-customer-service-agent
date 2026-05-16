@@ -107,7 +107,7 @@ def _route_from_classifier(state: AgentState) -> Literal["agent", "decline", "re
 
 
 def _route_after_agent(state: AgentState) -> str:
-    if state["iterations"] >= MAX_ITERATIONS:
+    if state.get("iterations", 0) >= MAX_ITERATIONS:
         return "fallback"
     last = state["messages"][-1]
     if getattr(last, "tool_calls", None):

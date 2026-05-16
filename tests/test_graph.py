@@ -1,9 +1,9 @@
 """End-to-end graph tests (live; require NEBIUS_API_KEY)."""
 
 import pytest
-from langchain_core.messages import HumanMessage
+from langchain_core.messages import AIMessage, HumanMessage
 
-from src.agent.graph import build_graph
+from src.agent.graph import AgentState, _route_after_agent, build_graph
 
 
 @pytest.mark.live
@@ -42,3 +42,32 @@ def test_graph_recommend_branch() -> None:
     )
     final = state["messages"][-1].content.lower()
     assert "should i" in final or "suggested" in final or "?" in final
+
+
+def test_fallback_triggered_when_max_iterations_reached() -> None:
+    from src.agent.config import MAX_ITERATIONS
+
+    msg = AIMessage(
+        content="thinking...",
+        tool_calls=[{"name": "list_categories", "args": {}, "id": "1", "type": "tool_call"}],
+    )
+    state: AgentState = {
+        "messages": [msg],
+        "route": "structured",
+        "iterations": MAX_ITERATIONS,
+        "session_id": "test",
+    }
+    result = _route_after_agent(state)
+    assert result == "fallback"
+
+
+def test_tools_triggered_when_tool_calls_present() -> None:
+    msg = AIMessage(content="", tool_calls=[{"name": "list_categories", "args": {}, "id": "1", "type": "tool_call"}])
+    state: AgentState = {
+        "messages": [msg],
+        "route": "structured",
+        "iterations": 1,
+        "session_id": "test",
+    }
+    result = _route_after_agent(state)
+    assert result == "tools"
