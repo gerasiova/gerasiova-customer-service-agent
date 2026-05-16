@@ -1,0 +1,22 @@
+Metadata-Version: 2.4
+Name: cs-agent
+Version: 0.1.0
+Requires-Python: >=3.12
+Requires-Dist: langgraph>=0.2.50
+Requires-Dist: langgraph-checkpoint-sqlite>=2.0.0
+Requires-Dist: langchain>=0.3.0
+Requires-Dist: langchain-openai>=0.2.0
+Requires-Dist: langchain-core>=0.3.0
+Requires-Dist: fastmcp>=2.0.0
+Requires-Dist: pandas>=2.2.0
+Requires-Dist: datasets>=3.0.0
+Requires-Dist: pydantic>=2.8.0
+Requires-Dist: python-dotenv>=1.0.0
+Requires-Dist: rich>=13.0.0
+Provides-Extra: ui
+Requires-Dist: streamlit>=1.40.0; extra == "ui"
+Provides-Extra: dev
+Requires-Dist: pytest>=8.0.0; extra == "dev"
+Requires-Dist: pytest-mock>=3.14.0; extra == "dev"
+Requires-Dist: ruff>=0.6.0; extra == "dev"
+Requires-Dist: pyright>=1.1.380; extra == "dev"
