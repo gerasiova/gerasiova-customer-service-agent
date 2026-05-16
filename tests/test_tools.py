@@ -1,5 +1,9 @@
 """Tests for analytical tools backed by the cached DataFrame."""
 
+from typing import Any
+
+import pytest
+
 from src.agent.tools import (
     count_rows,
     dataset_info,
@@ -7,6 +11,8 @@ from src.agent.tools import (
     get_examples,
     list_categories,
     list_intents,
+    search_instructions,
+    summarize_subset,
 )
 
 
@@ -49,3 +55,22 @@ def test_dataset_info_returns_schema() -> None:
     info = dataset_info.invoke({})
     assert "total_rows" in info
     assert "columns" in info
+
+
+def test_search_instructions_finds_substring_hits() -> None:
+    hits = search_instructions.invoke({"keyword": "money back", "n": 5})
+    assert 0 < len(hits) <= 5
+    assert all("money back" in h["instruction"].lower() for h in hits)
+
+
+def test_summarize_subset_uses_injected_llm(monkeypatch: pytest.MonkeyPatch) -> None:
+    class FakeLLM:
+        def invoke(self, _prompt: str) -> Any:
+            class R:
+                content = "Summary text."
+
+            return R()
+
+    monkeypatch.setattr("src.agent.tools._summary_llm", lambda: FakeLLM())
+    out = summarize_subset.invoke({"category": "FEEDBACK", "sample_size": 5})
+    assert "Summary text." in out

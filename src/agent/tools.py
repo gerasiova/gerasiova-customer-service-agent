@@ -117,3 +117,64 @@ def dataset_info() -> dict[str, Any]:
         "num_categories": int(df["category"].nunique()),  # type: ignore[arg-type]
         "num_intents": int(df["intent"].nunique()),  # type: ignore[arg-type]
     }
+
+
+class _SearchArgs(BaseModel):
+    keyword: str = Field(description="Substring to search for (case-insensitive).")
+    n: int = Field(default=5, ge=1, le=20, description="Max number of hits to return.")
+
+
+@tool(args_schema=_SearchArgs)
+def search_instructions(keyword: str, n: int = 5) -> list[dict[str, Any]]:
+    """Search user-instruction text for a substring (case-insensitive) and
+    return up to `n` matching rows with their category/intent. Use this when
+    the user describes something in natural language that doesn't match a
+    known category/intent (e.g. 'people wanting their money back')."""
+    df = get_dataframe()
+    mask = df["instruction"].str.contains(keyword, case=False, na=False)
+    hits = df.loc[mask].head(n)
+    return hits[["instruction", "category", "intent"]].to_dict(orient="records")  # type: ignore[return-value]
+
+
+class _SummarizeArgs(BaseModel):
+    category: str | None = Field(default=None, description="Category to summarize.")
+    intent: str | None = Field(default=None, description="Intent to summarize.")
+    sample_size: int = Field(default=20, ge=5, le=50, description="Rows to feed the summarizer (5-50).")
+    focus: str = Field(default="both", description="What to summarize: 'instructions', 'responses', or 'both'.")
+
+
+def _summary_llm() -> Any:
+    from src.agent.config import AGENT_MODEL
+    from src.agent.llm import make_llm
+
+    return make_llm(AGENT_MODEL, temperature=0.2)
+
+
+@tool(args_schema=_SummarizeArgs)
+def summarize_subset(
+    category: str | None = None,
+    intent: str | None = None,
+    sample_size: int = 20,
+    focus: str = "both",
+) -> str:
+    """Sample rows matching the filters and produce a natural-language
+    summary using an LLM. Use for open-ended 'summarize / describe / how do
+    agents typically respond' questions. Not for counting or listing."""
+    df = _apply_filters(category=category, intent=intent)
+    if df.empty:
+        return "No rows match the given filters."
+    sample = df.sample(n=min(sample_size, len(df)), random_state=42)
+    if focus == "instructions":
+        body = "\n".join(f"- {x}" for x in sample["instruction"])
+    elif focus == "responses":
+        body = "\n".join(f"- {x}" for x in sample["response"])
+    else:
+        body = "\n".join(
+            f"USER: {u}\nAGENT: {a}" for u, a in zip(sample["instruction"], sample["response"], strict=True)
+        )
+    prompt = (
+        f"You are summarizing customer-service dataset rows for "
+        f"category={category!r}, intent={intent!r}. Produce a concise 4-6 sentence summary "
+        f"capturing common themes, tones, and patterns. Do not invent statistics.\n\nRows:\n{body}"
+    )
+    return _summary_llm().invoke(prompt).content
