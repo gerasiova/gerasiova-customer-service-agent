@@ -1,0 +1,119 @@
+"""Agent tools — each has a clear description, Pydantic schema, typed return."""
+
+from typing import Any
+
+import pandas as pd
+from langchain_core.tools import tool
+from pydantic import BaseModel, Field
+
+from src.agent.data import get_dataframe
+
+
+def _apply_filters(category: str | None = None, intent: str | None = None) -> pd.DataFrame:
+    df = get_dataframe()
+    if category is not None:
+        mask: pd.Series = df["category"].str.upper() == category.upper()  # type: ignore[assignment]
+        df = df.loc[mask]
+    if intent is not None:
+        mask = df["intent"].str.lower() == intent.lower()  # type: ignore[assignment]
+        df = df.loc[mask]
+    return df
+
+
+class _Empty(BaseModel):
+    pass
+
+
+@tool(args_schema=_Empty)
+def list_categories() -> list[str]:
+    """Return the sorted list of unique top-level categories in the dataset
+    (e.g. REFUND, ACCOUNT, ORDER). Use this when the user asks what
+    categories exist or to enumerate the dataset's coarse structure."""
+    return sorted(get_dataframe()["category"].unique().tolist())
+
+
+class _ListIntentsArgs(BaseModel):
+    category: str | None = Field(
+        default=None,
+        description="Optional category name (case-insensitive). If omitted, returns all intents.",
+    )
+
+
+@tool(args_schema=_ListIntentsArgs)
+def list_intents(category: str | None = None) -> list[str]:
+    """Return the sorted list of unique intents, optionally restricted to one
+    category. Use to discover the fine-grained intents inside a category."""
+    df = _apply_filters(category=category)
+    return sorted(df["intent"].unique().tolist())
+
+
+class _FilterArgs(BaseModel):
+    category: str | None = Field(default=None, description="Category filter, case-insensitive.")
+    intent: str | None = Field(default=None, description="Intent filter, case-insensitive.")
+
+
+@tool(args_schema=_FilterArgs)
+def count_rows(category: str | None = None, intent: str | None = None) -> int:
+    """Count rows in the dataset matching the optional category and/or intent
+    filters. With no filters, returns total dataset size. Use for any
+    'how many' question."""
+    return int(len(_apply_filters(category=category, intent=intent)))
+
+
+class _GetExamplesArgs(BaseModel):
+    category: str | None = Field(default=None, description="Category filter, case-insensitive.")
+    intent: str | None = Field(default=None, description="Intent filter, case-insensitive.")
+    n: int = Field(default=3, ge=1, le=20, description="Number of examples to sample (1-20).")
+
+
+@tool(args_schema=_GetExamplesArgs)
+def get_examples(
+    category: str | None = None,
+    intent: str | None = None,
+    n: int = 3,
+) -> list[dict[str, Any]]:
+    """Return up to `n` randomly sampled example rows (instruction + response
+    + category + intent) matching the filters. Use whenever the user asks to
+    'show', 'see', or 'give examples of' something."""
+    df = _apply_filters(category=category, intent=intent)
+    if df.empty:
+        return []
+    sample = df.sample(n=min(n, len(df)))
+    cols = ["instruction", "response", "category", "intent"]
+    records: list[dict[str, Any]] = sample[cols].to_dict(orient="records")  # type: ignore[assignment]
+    return records
+
+
+class _DistributionArgs(BaseModel):
+    field: str = Field(description="Column to group by (e.g. 'intent', 'category').")
+    category: str | None = Field(default=None, description="Optional category filter.")
+    intent: str | None = Field(default=None, description="Optional intent filter.")
+
+
+@tool(args_schema=_DistributionArgs)
+def get_distribution(
+    field: str,
+    category: str | None = None,
+    intent: str | None = None,
+) -> dict[str, int]:
+    """Return a {value: count} mapping showing how rows are distributed over
+    the given column, optionally restricted by category/intent. Use for
+    'distribution of X' or 'breakdown by Y' questions."""
+    df = _apply_filters(category=category, intent=intent)
+    if field not in df.columns:
+        raise ValueError(f"Unknown field {field!r}; available: {list(df.columns)}")
+    return df[field].value_counts().to_dict()
+
+
+@tool(args_schema=_Empty)
+def dataset_info() -> dict[str, Any]:
+    """Return high-level dataset metadata: total row count, columns, and
+    number of unique categories/intents. Use at the start of a conversation
+    or when the user asks what the dataset looks like."""
+    df = get_dataframe()
+    return {
+        "total_rows": int(len(df)),
+        "columns": list(df.columns),
+        "num_categories": int(df["category"].nunique()),  # type: ignore[arg-type]
+        "num_intents": int(df["intent"].nunique()),  # type: ignore[arg-type]
+    }
