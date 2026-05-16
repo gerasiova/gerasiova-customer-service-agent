@@ -1,0 +1,54 @@
+"""Classifies an incoming query as structured / unstructured / out_of_scope / recommend."""
+
+from typing import Literal
+
+from pydantic import BaseModel, Field
+
+from src.agent.config import ROUTER_MODEL
+from src.agent.llm import make_llm
+
+RouteLabel = Literal["structured", "unstructured", "out_of_scope", "recommend"]
+
+
+class _Classification(BaseModel):
+    label: RouteLabel = Field(description="One of structured, unstructured, out_of_scope, recommend.")
+    rationale: str = Field(description="One short sentence explaining the choice.")
+
+
+_ROUTER_SYSTEM = (
+    "You are a query router for a data-analyst agent that answers questions about"
+    " a customer-service support dataset (Bitext).\n\n"
+    "Classify each user query into exactly one of:\n\n"
+    '- "structured"   - a concrete, data-driven question answerable by counting / filtering /'
+    " sampling rows."
+    ' Examples: "How many refund requests?", "Show 5 SHIPPING examples",'
+    ' "What categories exist?", "Distribution of intents in ACCOUNT".\n'
+    '- "unstructured" - an open-ended question requiring summarization or qualitative'
+    " description of dataset rows."
+    ' Examples: "Summarize the FEEDBACK category",'
+    ' "How do agents typically respond to complaints?".\n'
+    '- "out_of_scope" - anything unrelated to the dataset\'s content'
+    " (general knowledge, opinions, creative writing, world facts)."
+    ' Examples: "Who won the 2024 Champions League?", "Write a poem".\n'
+    '- "recommend"    - the user asks for a follow-up-query suggestion, not an answer.'
+    ' Examples: "What should I query next?", "Suggest something to look at",'
+    ' "What else can I ask?".\n\n'
+    'If unsure between structured/unstructured, prefer "structured".\n'
+    'A vague but data-related question ("Tell me about refunds") is "unstructured",'
+    " not out_of_scope.\n"
+    "A question about the agent itself / its memory / its profile is"
+    ' "structured" (handled by profile tools).\n'
+)
+
+
+def classify_query(query: str) -> RouteLabel:
+    """Return the route label for the given user query."""
+    llm = make_llm(ROUTER_MODEL).with_structured_output(_Classification)
+    result = llm.invoke(
+        [
+            {"role": "system", "content": _ROUTER_SYSTEM},
+            {"role": "user", "content": query},
+        ]
+    )
+    assert isinstance(result, _Classification)
+    return result.label
