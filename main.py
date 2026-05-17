@@ -26,9 +26,16 @@ def _print_event(console: Console, event: dict) -> None:
                 preview = str(m.content)[:300]
                 console.print(f"[cyan]<- {m.name}[/cyan]: {preview}")
         elif node_name == "router":
-            console.print(f"[dim]router -> {payload['route']}[/dim]")
-        elif node_name in ("decline", "fallback", "recommend"):
+            route = payload.get("route", "?")
+            follow_up = payload.get("follow_up")
+            label = f"{route} (follow-up: {follow_up})" if follow_up else route
+            console.print(f"[dim]router -> {label}[/dim]")
+        elif node_name in ("decline", "fallback"):
             console.print(Panel(payload["messages"][-1].content, title=node_name, border_style="red"))
+        elif node_name in ("recommend", "refine"):
+            console.print(Panel(payload["messages"][-1].content, title=node_name, border_style="yellow"))
+        elif node_name == "cancel":
+            console.print(Panel(payload["messages"][-1].content, title="cancel", border_style="dim"))
 
 
 def main() -> int:

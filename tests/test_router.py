@@ -2,7 +2,7 @@
 
 import pytest
 
-from src.agent.router import classify_query
+from src.agent.router import classify_follow_up, classify_query
 
 
 @pytest.mark.live
@@ -21,3 +21,23 @@ from src.agent.router import classify_query
 )
 def test_router_classifies_examples(query: str, expected: str) -> None:
     assert classify_query(query) == expected
+
+
+_SUGGESTION = "Show 5 examples from the REFUND category"
+
+
+@pytest.mark.live
+@pytest.mark.parametrize(
+    ("reply", "expected"),
+    [
+        ("Yes, do it.", "confirm"),
+        ("Sure, go ahead.", "confirm"),
+        ("Yes please.", "confirm"),
+        ("I'd rather see the distribution instead.", "refine"),
+        ("Can you show intents instead?", "refine"),
+        ("No thanks.", "cancel"),
+        ("Never mind.", "cancel"),
+    ],
+)
+def test_classify_follow_up(reply: str, expected: str) -> None:
+    assert classify_follow_up(reply, _SUGGESTION) == expected

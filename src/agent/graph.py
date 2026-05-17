@@ -2,7 +2,7 @@
 
 from typing import Annotated, Any, Literal, TypedDict
 
-from langchain_core.messages import AIMessage, SystemMessage
+from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
 from langgraph.graph import END, START, StateGraph
 from langgraph.graph.message import add_messages
 from langgraph.prebuilt import ToolNode
@@ -11,7 +11,7 @@ from src.agent.config import AGENT_MODEL, MAX_ITERATIONS
 from src.agent.llm import make_llm
 from src.agent.profile import load_profile, update_profile
 from src.agent.recommender import recommend
-from src.agent.router import RouteLabel, classify_query
+from src.agent.router import FollowUpLabel, RouteLabel, classify_follow_up, classify_query
 from src.agent.tools import (
     count_rows,
     dataset_info,
@@ -40,6 +40,8 @@ class AgentState(TypedDict):
     route: RouteLabel
     iterations: int
     session_id: str
+    pending_suggestion: str | None
+    follow_up: FollowUpLabel | None
 
 
 _AGENT_SYSTEM = """You are a data analyst assistant for the Bitext customer-service dataset.
@@ -54,7 +56,12 @@ def _route_node(state: AgentState) -> dict[str, Any]:
     last_user = state["messages"][-1].content
     session = state.get("session_id", "default")
     update_profile(session, last_user)
-    return {"route": classify_query(last_user), "iterations": 0}
+    route = classify_query(last_user)
+    pending = state.get("pending_suggestion")
+    if pending and route != "recommend":
+        follow_up = classify_follow_up(last_user, pending)
+        return {"route": route, "iterations": 0, "follow_up": follow_up}
+    return {"route": route, "iterations": 0, "follow_up": None}
 
 
 def _decline_node(state: AgentState) -> dict[str, Any]:  # noqa: ARG001
@@ -73,7 +80,38 @@ def _decline_node(state: AgentState) -> dict[str, Any]:  # noqa: ARG001
 
 def _recommend_node(state: AgentState) -> dict[str, Any]:
     suggestion = recommend(state["messages"], state.get("session_id", "default"))
-    return {"messages": [AIMessage(content=f"Suggested query: {suggestion}\n\nShould I run it?")]}
+    return {
+        "messages": [AIMessage(content=f"Suggested query: {suggestion}\n\nShould I run it?")],
+        "pending_suggestion": suggestion,
+    }
+
+
+def _confirm_node(state: AgentState) -> dict[str, Any]:
+    suggestion = state.get("pending_suggestion") or ""
+    return {
+        "messages": [HumanMessage(content=suggestion)],
+        "pending_suggestion": None,
+        "follow_up": None,
+    }
+
+
+def _refine_node(state: AgentState) -> dict[str, Any]:
+    suggestion = recommend(
+        state["messages"], state.get("session_id", "default"), refine_context=state.get("pending_suggestion")
+    )
+    return {
+        "messages": [AIMessage(content=f"Refined suggestion: {suggestion}\n\nShould I run it?")],
+        "pending_suggestion": suggestion,
+        "follow_up": None,
+    }
+
+
+def _cancel_node(state: AgentState) -> dict[str, Any]:
+    return {
+        "messages": [AIMessage(content="Understood. The suggestion has been cancelled.")],
+        "pending_suggestion": None,
+        "follow_up": None,
+    }
 
 
 def _agent_node(state: AgentState) -> dict[str, Any]:
@@ -98,7 +136,17 @@ def _fallback_node(state: AgentState) -> dict[str, Any]:  # noqa: ARG001
     }
 
 
-def _route_from_classifier(state: AgentState) -> Literal["agent", "decline", "recommend"]:
+def _route_from_classifier(
+    state: AgentState,
+) -> Literal["agent", "decline", "recommend", "confirm", "refine", "cancel"]:
+    pending = state.get("pending_suggestion")
+    follow_up = state.get("follow_up")
+    if pending and follow_up:
+        if follow_up == "confirm":
+            return "confirm"
+        if follow_up == "refine":
+            return "refine"
+        return "cancel"
     if state["route"] == "out_of_scope":
         return "decline"
     if state["route"] == "recommend":
@@ -121,6 +169,9 @@ def build_graph(checkpointer: Any | None = None) -> Any:
     g.add_node("router", _route_node)
     g.add_node("decline", _decline_node)
     g.add_node("recommend", _recommend_node)
+    g.add_node("confirm", _confirm_node)
+    g.add_node("refine", _refine_node)
+    g.add_node("cancel", _cancel_node)
     g.add_node("agent", _agent_node)
     g.add_node("tools", ToolNode(ALL_TOOLS))
     g.add_node("fallback", _fallback_node)
@@ -129,10 +180,20 @@ def build_graph(checkpointer: Any | None = None) -> Any:
     g.add_conditional_edges(
         "router",
         _route_from_classifier,
-        {"agent": "agent", "decline": "decline", "recommend": "recommend"},
+        {
+            "agent": "agent",
+            "decline": "decline",
+            "recommend": "recommend",
+            "confirm": "confirm",
+            "refine": "refine",
+            "cancel": "cancel",
+        },
     )
     g.add_edge("decline", END)
     g.add_edge("recommend", END)
+    g.add_edge("confirm", "agent")
+    g.add_edge("refine", END)
+    g.add_edge("cancel", END)
     g.add_conditional_edges(
         "agent",
         _route_after_agent,

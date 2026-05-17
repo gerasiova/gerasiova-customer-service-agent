@@ -8,6 +8,7 @@ from src.agent.config import ROUTER_MODEL
 from src.agent.llm import make_llm
 
 RouteLabel = Literal["structured", "unstructured", "out_of_scope", "recommend"]
+FollowUpLabel = Literal["confirm", "refine", "cancel"]
 
 
 class _Classification(BaseModel):
@@ -39,6 +40,37 @@ _ROUTER_SYSTEM = (
     "A question about the agent itself / its memory / its profile is"
     ' "structured" (handled by profile tools).\n'
 )
+
+
+class _FollowUp(BaseModel):
+    label: FollowUpLabel = Field(description="One of confirm, refine, cancel.")
+    rationale: str = Field(description="One short sentence explaining the choice.")
+
+
+_FOLLOW_UP_SYSTEM = (
+    "The user was shown a suggested query and must respond to it.\n\n"
+    "Classify their reply as exactly one of:\n"
+    '- "confirm"  — they agree and want the suggestion executed as-is.\n'
+    '  Examples: "Yes", "Do it", "Go ahead", "Sure", "Yes please".\n'
+    '- "refine"   — they want a different or modified suggestion.\n'
+    '  Examples: "I\'d rather see X", "Can you suggest something about Y instead".\n'
+    '- "cancel"   — they want to drop the suggestion entirely.\n'
+    '  Examples: "No thanks", "Never mind", "Forget it".\n\n"'
+    "When in doubt between confirm and refine, prefer refine."
+)
+
+
+def classify_follow_up(user_msg: str, pending_suggestion: str) -> FollowUpLabel:
+    """Classify a user reply to a pending query suggestion."""
+    llm = make_llm(ROUTER_MODEL).with_structured_output(_FollowUp)
+    result = llm.invoke(
+        [
+            {"role": "system", "content": _FOLLOW_UP_SYSTEM},
+            {"role": "user", "content": f'Suggested query: "{pending_suggestion}"\nUser reply: "{user_msg}"'},
+        ]
+    )
+    assert isinstance(result, _FollowUp)
+    return result.label
 
 
 def classify_query(query: str) -> RouteLabel:
