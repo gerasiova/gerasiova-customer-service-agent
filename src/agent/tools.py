@@ -102,7 +102,7 @@ def get_distribution(
     df = _apply_filters(category=category, intent=intent)
     if field not in df.columns:
         raise ValueError(f"Unknown field {field!r}; available: {list(df.columns)}")
-    return df[field].value_counts().to_dict()
+    return {str(k): int(v) for k, v in df[field].value_counts().items()}
 
 
 @tool(args_schema=_Empty)
