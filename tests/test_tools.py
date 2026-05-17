@@ -74,3 +74,27 @@ def test_summarize_subset_uses_injected_llm(monkeypatch: pytest.MonkeyPatch) -> 
     monkeypatch.setattr("src.agent.tools._summary_llm", lambda: FakeLLM())
     out = summarize_subset.invoke({"category": "FEEDBACK", "sample_size": 5})
     assert "Summary text." in out
+
+
+def test_summarize_subset_schema_has_no_focus_field() -> None:
+    from src.agent.tools import _SummarizeArgs
+
+    assert "focus" not in _SummarizeArgs.model_fields
+
+
+def test_summarize_subset_prompt_includes_both_sides(monkeypatch: pytest.MonkeyPatch) -> None:
+    captured: list[str] = []
+
+    class FakeLLM:
+        def invoke(self, prompt: str) -> Any:
+            captured.append(prompt)
+
+            class R:
+                content = "ok"
+
+            return R()
+
+    monkeypatch.setattr("src.agent.tools._summary_llm", lambda: FakeLLM())
+    summarize_subset.invoke({"category": "FEEDBACK", "sample_size": 5})
+    assert "USER:" in captured[0]
+    assert "AGENT:" in captured[0]

@@ -140,7 +140,6 @@ class _SummarizeArgs(BaseModel):
     category: str | None = Field(default=None, description="Category to summarize.")
     intent: str | None = Field(default=None, description="Intent to summarize.")
     sample_size: int = Field(default=20, ge=5, le=50, description="Rows to feed the summarizer (5-50).")
-    focus: str = Field(default="both", description="What to summarize: 'instructions', 'responses', or 'both'.")
 
 
 def _summary_llm() -> Any:
@@ -155,7 +154,6 @@ def summarize_subset(
     category: str | None = None,
     intent: str | None = None,
     sample_size: int = 20,
-    focus: str = "both",
 ) -> str:
     """Sample rows matching the filters and produce a natural-language
     summary using an LLM. Use for open-ended 'summarize / describe / how do
@@ -164,14 +162,7 @@ def summarize_subset(
     if df.empty:
         return "No rows match the given filters."
     sample = df.sample(n=min(sample_size, len(df)), random_state=42)
-    if focus == "instructions":
-        body = "\n".join(f"- {x}" for x in sample["instruction"])
-    elif focus == "responses":
-        body = "\n".join(f"- {x}" for x in sample["response"])
-    else:
-        body = "\n".join(
-            f"USER: {u}\nAGENT: {a}" for u, a in zip(sample["instruction"], sample["response"], strict=True)
-        )
+    body = "\n".join(f"USER: {u}\nAGENT: {a}" for u, a in zip(sample["instruction"], sample["response"], strict=True))
     prompt = (
         f"You are summarizing customer-service dataset rows for "
         f"category={category!r}, intent={intent!r}. Produce a concise 4-6 sentence summary "
