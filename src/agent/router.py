@@ -38,7 +38,9 @@ _ROUTER_SYSTEM = (
     'A vague but data-related question ("Tell me about refunds") is "unstructured",'
     " not out_of_scope.\n"
     "A question about the agent itself / its memory / its profile is"
-    ' "structured" (handled by profile tools).\n'
+    ' "structured" (handled by profile tools).'
+    ' Examples: "What do you know about me?", "What do you remember about me?",'
+    ' "What is my profile?", "Do you remember my name?".\n'
 )
 
 
