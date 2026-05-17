@@ -6,3 +6,10 @@ data/
 sessions/
 .pytest_cache/
 .ruff_cache/
+
+# Agent-internal / local files — not for submission
+CLAUDE.md
+ASSIGNMENT.md
+docs/
+*.txt
+*.pdf
