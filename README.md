@@ -42,8 +42,7 @@ from the last message (persistent SQLite checkpoint).
 
 ## 3. MCP Server
 
-The same dataset tools are available as an
-[MCP](https://spec.modelcontextprotocol.io/) server over stdio.
+The same dataset tools are available as an MCP server over stdio.
 The client launches the server automatically as a subprocess — no need to start it separately.
 
 **Connect a client and call a tool:**
