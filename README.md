@@ -82,22 +82,16 @@ asyncio.run(main())
 user input
     │
     ▼
- router ──────────────────────────────────────────────────────┐
-    │                                                          │
-    ├─ "structured" / "unstructured" ──► agent ◄──► tools     │
-    │                                     │                    │
-    │                                     └─ fallback          │
-    ├─ "out_of_scope" ──► decline                              │
-    ├─ "recommend"   ──► recommend (sets pending_suggestion)   │
-    │                         │                                │
-    │              user reply ▼                                │
-    │              ┌─ "confirm" ──► agent (executes)           │
-    │              ├─ "refine"  ──► refine (new suggestion)    │
-    │              └─ "cancel"  ──► cancel                     │
-    └──────────────────────────────────────────────────────────► END
+ router ──────────────────────────────────────────┐
+    │                                              │
+    ├─ "structured" / "unstructured" ──► agent ◄──► tools │
+    │                   │                          │
+    │                   └─ fallback (iter cap)     │
+    ├─ "out_of_scope" ──► decline                  │
+    └─ "recommend"   ──► recommend ───────────────►└── END
 ```
 
-### Tools (9 total)
+### Tools (8 total)
 
 | Tool | Description |
 |------|-------------|
@@ -108,8 +102,7 @@ user input
 | `get_distribution` | Return a `{value: count}` mapping for a given column (e.g. distribution by intent). |
 | `dataset_info` | Return high-level metadata: total rows, columns, number of categories/intents. |
 | `search_instructions` | Case-insensitive substring search over instruction text; returns matching rows. |
-| `summarize_subset` | LLM-generated natural-language summary of a sampled subset (user instructions + agent responses). |
-| `get_profile` | Return the distilled user profile for the current session (facts and topics of interest). |
+| `summarize_subset` | LLM-generated natural-language summary of a sampled subset (instructions, responses, or both). |
 
 ### Model choices
 
@@ -130,10 +123,8 @@ user input
 ### User profile
 
 A lightweight JSON file at `sessions/<session>.profile.json` accumulates distilled facts
-and topics from each in-scope turn. An LLM node (`meta-llama/Llama-3.1-8B-Instruct`) updates it
-after each structured or unstructured query (out-of-scope messages are not recorded).
-The agent exposes this via the `get_profile` tool, so "What do you remember about me?" queries
-call the tool explicitly rather than relying on the injected system-prompt context.
+and topics from each turn. An LLM node (`meta-llama/Llama-3.1-8B-Instruct`) updates it
+after every user message so the agent has context about the user's focus areas.
 
 ---
 
@@ -155,7 +146,7 @@ call the tool explicitly rather than relying on the injected system-prompt conte
 
 ---
 
-## 8. Bonus A — Streamlit UI
+## 8. Bonus — Streamlit UI
 
 ```bash
 .venv/bin/pip install -e ".[ui]"
@@ -168,29 +159,6 @@ call the tool explicitly rather than relying on the injected system-prompt conte
 
 ---
 
-## 9. Bonus B — Query Recommender
+## 9. Authors
 
-When the user asks *"What should I query next?"* the agent suggests a relevant follow-up
-query based on conversation history and user profile, then enters a multi-turn refinement
-loop before executing anything.
-
-```
-you> What should I query next?
-agent> Suggested query: Show 5 REFUND examples. Should I run it?
-
-you> I'd rather see the distribution instead.
-agent> Refined suggestion: What is the distribution of intents in REFUND? Should I run it?
-
-you> Yes, do it.
-agent> [calls get_distribution and displays results]
-```
-
-Replies are classified as **confirm** / **refine** / **cancel** before the suggested query
-is executed. The pending suggestion is tracked in graph state and cleared once confirmed or
-cancelled.
-
----
-
-## 10. Authors
-
-[Student 1 Name] [Student 2 Name]
+Antonina Gerasiova
