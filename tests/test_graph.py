@@ -4,7 +4,7 @@ import pytest
 from langchain_core.messages import AIMessage, HumanMessage
 from langgraph.checkpoint.memory import MemorySaver
 
-from src.agent.graph import AgentState, _route_after_agent, build_graph
+from src.agent.graph import AgentState, _route_after_agent, _route_node, build_graph
 
 
 @pytest.mark.live
@@ -117,3 +117,38 @@ def test_tools_triggered_when_tool_calls_present() -> None:
     }
     result = _route_after_agent(state)
     assert result == "tools"
+
+
+def _make_state(content: str) -> AgentState:
+    return {
+        "messages": [HumanMessage(content=content)],
+        "route": "structured",
+        "iterations": 0,
+        "session_id": "test",
+        "pending_suggestion": None,
+        "follow_up": None,
+    }
+
+
+def test_route_node_skips_profile_update_for_out_of_scope(monkeypatch: pytest.MonkeyPatch) -> None:
+    from src.agent import graph as graph_mod
+
+    calls: list[str] = []
+    monkeypatch.setattr(graph_mod, "classify_query", lambda _: "out_of_scope")
+    monkeypatch.setattr(graph_mod, "update_profile", lambda session, msg: calls.append(msg))
+
+    _route_node(_make_state("What do pandas eat?"))
+
+    assert calls == [], "update_profile must not be called for out_of_scope queries"
+
+
+def test_route_node_updates_profile_for_in_scope(monkeypatch: pytest.MonkeyPatch) -> None:
+    from src.agent import graph as graph_mod
+
+    calls: list[str] = []
+    monkeypatch.setattr(graph_mod, "classify_query", lambda _: "structured")
+    monkeypatch.setattr(graph_mod, "update_profile", lambda session, msg: calls.append(msg))
+
+    _route_node(_make_state("How many refund requests?"))
+
+    assert len(calls) == 1, "update_profile must be called for in-scope queries"

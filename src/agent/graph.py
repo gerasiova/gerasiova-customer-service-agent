@@ -57,8 +57,9 @@ Keep replies concise."""
 def _route_node(state: AgentState) -> dict[str, Any]:
     last_user = state["messages"][-1].content
     session = state.get("session_id", "default")
-    update_profile(session, last_user)
     route = classify_query(last_user)
+    if route != "out_of_scope":
+        update_profile(session, last_user)
     pending = state.get("pending_suggestion")
     if pending and route != "recommend":
         follow_up = classify_follow_up(last_user, pending)
