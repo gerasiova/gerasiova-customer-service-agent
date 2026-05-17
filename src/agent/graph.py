@@ -17,6 +17,7 @@ from src.agent.tools import (
     dataset_info,
     get_distribution,
     get_examples,
+    get_profile,
     list_categories,
     list_intents,
     search_instructions,
@@ -32,6 +33,7 @@ ALL_TOOLS: list[Any] = [
     dataset_info,
     search_instructions,
     summarize_subset,
+    get_profile,
 ]
 
 

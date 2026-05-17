@@ -1,12 +1,14 @@
 """Agent tools — each has a clear description, Pydantic schema, typed return."""
 
-from typing import Any
+from typing import Annotated, Any
 
 import pandas as pd
-from langchain_core.tools import tool
+from langchain_core.runnables import RunnableConfig
+from langchain_core.tools import InjectedToolArg, tool
 from pydantic import BaseModel, Field
 
 from src.agent.data import get_dataframe
+from src.agent.profile import Profile, load_profile
 
 
 def _apply_filters(category: str | None = None, intent: str | None = None) -> pd.DataFrame:
@@ -169,3 +171,12 @@ def summarize_subset(
         f"capturing common themes, tones, and patterns. Do not invent statistics.\n\nRows:\n{body}"
     )
     return _summary_llm().invoke(prompt).content
+
+
+@tool
+def get_profile(config: Annotated[RunnableConfig, InjectedToolArg]) -> Profile:
+    """Return the distilled profile the agent has built for the current user:
+    known facts, preferences, and topics of interest. Use when the user asks
+    what you remember about them or what their profile looks like."""
+    session = (config.get("configurable") or {}).get("thread_id", "default")
+    return load_profile(session)

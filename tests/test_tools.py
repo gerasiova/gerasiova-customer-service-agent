@@ -9,6 +9,7 @@ from src.agent.tools import (
     dataset_info,
     get_distribution,
     get_examples,
+    get_profile,
     list_categories,
     list_intents,
     search_instructions,
@@ -98,3 +99,23 @@ def test_summarize_subset_prompt_includes_both_sides(monkeypatch: pytest.MonkeyP
     summarize_subset.invoke({"category": "FEEDBACK", "sample_size": 5})
     assert "USER:" in captured[0]
     assert "AGENT:" in captured[0]
+
+
+def test_get_profile_returns_session_profile(tmp_path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from src.agent import profile as profile_mod
+
+    monkeypatch.setattr(profile_mod, "SESSIONS_DIR", tmp_path)
+    profile_mod.save_profile("sess-42", {"facts": ["user prefers refunds"], "topics": ["REFUND"]})
+
+    result = get_profile.invoke({}, config={"configurable": {"thread_id": "sess-42"}})
+    assert result["facts"] == ["user prefers refunds"]
+    assert result["topics"] == ["REFUND"]
+
+
+def test_get_profile_returns_empty_for_unknown_session(tmp_path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from src.agent import profile as profile_mod
+
+    monkeypatch.setattr(profile_mod, "SESSIONS_DIR", tmp_path)
+
+    result = get_profile.invoke({}, config={"configurable": {"thread_id": "no-such-session"}})
+    assert result == {"facts": [], "topics": []}
