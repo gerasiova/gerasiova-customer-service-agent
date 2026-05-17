@@ -121,7 +121,13 @@ after every user message so the agent has context about the user's focus areas.
 
 ---
 
-## 6. Testing
+## 6. Known Limitations
+
+**Numeric answers in long sessions.** When a number (e.g. the REFUND count) has already appeared in the conversation from a prior tool call, the LLM may reuse it for follow-up questions instead of querying the dataset again. For a static dataset this is usually harmless; for a live database it could return stale values. Acceptable for this MVP.
+
+---
+
+## 7. Testing
 
 ```bash
 # Offline tests only (no API key required)
@@ -133,7 +139,7 @@ after every user message so the agent has context about the user's focus areas.
 
 ---
 
-## 7. Bonus — Streamlit UI
+## 8. Bonus — Streamlit UI
 
 ```bash
 .venv/bin/pip install -e ".[ui]"
@@ -146,6 +152,6 @@ after every user message so the agent has context about the user's focus areas.
 
 ---
 
-## 8. Authors
+## 9. Authors
 
 [Student 1 Name] [Student 2 Name]
