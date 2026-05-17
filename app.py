@@ -51,8 +51,16 @@ if q:
                         for m in payload["messages"]:
                             trace.write(f"<- _{m.name}_: {str(m.content)[:200]}")
                     elif node == "router":
-                        trace.write(f"router -> `{payload['route']}`")
-                    elif node in ("decline", "fallback", "recommend"):
+                        follow_up = payload.get("follow_up")
+                        label = f"{payload['route']} (follow-up: {follow_up})" if follow_up else payload["route"]
+                        trace.write(f"router -> `{label}`")
+                    elif node in ("decline", "fallback"):
+                        final_text = payload["messages"][-1].content
+                        final_box.markdown(final_text)
+                    elif node in ("recommend", "refine"):
+                        final_text = payload["messages"][-1].content
+                        final_box.markdown(final_text)
+                    elif node == "cancel":
                         final_text = payload["messages"][-1].content
                         final_box.markdown(final_text)
         st.session_state[history_key].append({"role": "assistant", "content": final_text})
