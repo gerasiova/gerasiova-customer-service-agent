@@ -44,25 +44,33 @@ from the last message (persistent SQLite checkpoint).
 
 The same dataset tools are available as an
 [MCP](https://spec.modelcontextprotocol.io/) server over stdio.
+The client launches the server automatically as a subprocess — no need to start it separately.
 
-**Start the server:**
+**Connect a client and call a tool:**
 
 ```bash
-.venv/bin/python mcp_server.py
+.venv/bin/python mcp_client_example.py
 ```
 
-**Python client example — list available tools, then call `list_categories`:**
+Expected output:
+```
+Available tools: ['list_categories', 'list_intents', 'count_rows', ...]
+Categories: ['ACCOUNT', 'CANCEL', 'CONTACT', ...]
+```
+
+The client code (`mcp_client_example.py`):
 
 ```python
 import asyncio
 from fastmcp import Client
+from fastmcp.client.transports import PythonStdioTransport
 
-async def main():
-    async with Client("python mcp_server.py") as c:
+async def main() -> None:
+    async with Client(PythonStdioTransport("mcp_server.py")) as c:
         tools = await c.list_tools()
-        print([t.name for t in tools])
+        print("Available tools:", [t.name for t in tools])
         result = await c.call_tool("list_categories", {})
-        print(result)
+        print("Categories:", result.data)
 
 asyncio.run(main())
 ```
